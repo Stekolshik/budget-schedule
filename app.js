@@ -132,6 +132,9 @@ function defaultState() {
     profileName: 'Мой профиль',
     income: 0,
     budget: 0,
+    payDay: 1,
+    cycleKey: null,
+    months: [],
     colors: { green: '#28273a', red: '#ff2244' },
     categories: [
       mkCat('Еда', '#ff2e88', ['кофе', 'мясо', 'напитки']),
@@ -144,7 +147,38 @@ function defaultState() {
 
 var state = defaultState();
 var openSubs = {};   // id подпункта → раскрыт ли список трат
+var openMonths = {}; // cycleKey месяца → раскрыт ли в сводке
 var pendingImport = null;
+
+/* ключ цикла 'YYYY-M': с дня зарплаты начинается новый цикл */
+function cycleKeyFor(date, payDay) {
+  var pd = payDay || state.payDay;
+  var y = date.getFullYear(), m = date.getMonth();
+  if (pd > 1 && date.getDate() < pd) {
+    m--;
+    if (m < 0) { m = 11; y--; }
+  }
+  return y + '-' + (m + 1);
+}
+
+/* смена цикла: закрываемый месяц уходит в снапшот, траты остаются в истории */
+function checkCycle() {
+  var key = cycleKeyFor(new Date());
+  if (state.cycleKey === key) return;
+  if (state.cycleKey && !state.months.some(function (m) { return m.key === state.cycleKey; })) {
+    state.months.push({ key: state.cycleKey, budget: state.budget, income: state.income });
+  }
+  state.cycleKey = key;
+}
+
+function monthSpent(key) {
+  return state.expenses.reduce(function (s, e) {
+    return e.cycle === key ? s + e.amount : s;
+  }, 0);
+}
+function monthSaved(snap) {
+  return snap.budget > 0 ? snap.budget - monthSpent(snap.key) : 0;
+}
 
 function catById(id) {
   for (var i = 0; i < state.categories.length; i++) {
@@ -154,12 +188,12 @@ function catById(id) {
 }
 function subSpent(cat, sub) {
   return state.expenses.reduce(function (s, e) {
-    return (e.catId === cat.id && e.subId === sub.id) ? s + e.amount : s;
+    return (e.cycle === state.cycleKey && e.catId === cat.id && e.subId === sub.id) ? s + e.amount : s;
   }, 0);
 }
 function catSpent(cat) {
   return state.expenses.reduce(function (s, e) {
-    return e.catId === cat.id ? s + e.amount : s;
+    return (e.cycle === state.cycleKey && e.catId === cat.id) ? s + e.amount : s;
   }, 0);
 }
 function totalSpent() {
@@ -645,6 +679,108 @@ function addSubDialog(cat) {
   });
 }
 
+/* ═══════════════ экран «Сводка» ═══════════════ */
+
+var MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+function monthTitle(key) {
+  var p = key.split('-');
+  return MONTHS_RU[((+p[1] - 1) % 12 + 12) % 12] + ' ' + p[0];
+}
+
+function monthCatSpent(key, cat) {
+  return state.expenses.reduce(function (s, e) {
+    return (e.cycle === key && e.catId === cat.id) ? s + e.amount : s;
+  }, 0);
+}
+function monthSubSpent(key, cat, sub) {
+  return state.expenses.reduce(function (s, e) {
+    return (e.cycle === key && e.catId === cat.id && e.subId === sub.id) ? s + e.amount : s;
+  }, 0);
+}
+
+function buildMonthCard(snap, current) {
+  var card = el('div', 'card sum-month' + (openMonths[snap.key] ? ' open' : ''));
+
+  var head = el('div', 'sum-head');
+  var toggle = el('button', 'sub-toggle', '▶');
+  toggle.type = 'button';
+  toggle.title = 'Детали месяца';
+  toggle.addEventListener('click', function () {
+    openMonths[snap.key] = !openMonths[snap.key];
+    card.classList.toggle('open');
+  });
+  var name = el('span', 'sum-name', monthTitle(snap.key));
+  if (current) name.appendChild(el('span', 'sum-cur', 'текущий'));
+
+  var saved = monthSaved(snap);
+  var right = el('span', 'sum-saved');
+  if (snap.budget > 0) {
+    if (saved >= 0) {
+      right.textContent = 'сохранили ' + fmt(saved);
+    } else {
+      right.textContent = 'перерасход +' + fmt(-saved);
+      right.className = 'sum-saved bad';
+    }
+  } else {
+    right.textContent = 'без бюджета';
+    right.className = 'sum-saved none';
+  }
+  head.appendChild(toggle);
+  head.appendChild(name);
+  head.appendChild(right);
+  card.appendChild(head);
+
+  var body = el('div', 'sum-body');
+  var any = false;
+  state.categories.forEach(function (cat) {
+    var catSum = monthCatSpent(snap.key, cat);
+    if (catSum <= 0) return;
+    any = true;
+    var crow = el('div', 'sum-cat');
+    var dot = el('span', 'bk-dot');
+    dot.style.color = cat.color;
+    crow.appendChild(dot);
+    crow.appendChild(el('span', 'sum-cat-name', cat.name));
+    crow.appendChild(el('span', 'sum-cat-amt', fmt(catSum)));
+    body.appendChild(crow);
+
+    cat.subitems.forEach(function (sub) {
+      var subSum = monthSubSpent(snap.key, cat, sub);
+      if (subSum <= 0) return;
+      var srow = el('div', 'sum-sub');
+      srow.appendChild(el('span', 'sum-sub-name', sub.name));
+      srow.appendChild(el('span', 'sum-sub-amt', fmt(subSum)));
+      body.appendChild(srow);
+    });
+  });
+  if (!any) body.appendChild(el('div', 'exp-empty-sm', 'трат нет'));
+  card.appendChild(body);
+
+  return card;
+}
+
+function renderSummary() {
+  var yearSaved = state.months.reduce(function (s, m) { return s + monthSaved(m); }, 0);
+  var total = $('#sum-total');
+  total.innerHTML = '';
+  total.appendChild(document.createTextNode('Сохранили за год: '));
+  if (yearSaved >= 0) {
+    total.appendChild(el('span', 'ok', fmt(yearSaved)));
+  } else {
+    total.appendChild(el('span', 'bad', '−' + fmt(-yearSaved)));
+  }
+
+  var list = $('#sum-months');
+  list.innerHTML = '';
+  list.appendChild(buildMonthCard(
+    { key: state.cycleKey, budget: state.budget, income: state.income }, true));
+  for (var i = state.months.length - 1; i >= 0; i--) {
+    list.appendChild(buildMonthCard(state.months[i], false));
+  }
+}
+
 /* ═══════════════ экран «Настройки» ═══════════════ */
 
 function renderSettings() {
@@ -657,6 +793,11 @@ function renderSettings() {
   gBtn.style.setProperty('--swatch', state.colors.green);
   rBtn.style.background = state.colors.red;
   rBtn.style.setProperty('--swatch', state.colors.red);
+
+  var payInput = $('#payday-input');
+  if (document.activeElement !== payInput) {
+    payInput.value = state.payDay;
+  }
 
   var list = $('#colors-list');
   list.innerHTML = '';
@@ -709,6 +850,9 @@ function encodeProfile() {
     name: state.profileName,
     income: state.income,
     budget: state.budget,
+    payDay: state.payDay,
+    cycleKey: state.cycleKey,
+    months: state.months,
     colors: state.colors,
     categories: state.categories,
     expenses: state.expenses
@@ -729,6 +873,9 @@ function decodeProfile(code) {
     profileName: (typeof p.name === 'string' && p.name.trim()) ? p.name.trim().slice(0, 40) : 'Импорт',
     income: (isFinite(+p.income) && +p.income > 0) ? +p.income : 0,
     budget: (isFinite(+p.budget) && +p.budget > 0) ? +p.budget : 0,
+    payDay: (isFinite(+p.payDay) && +p.payDay >= 1 && +p.payDay <= 31) ? Math.round(+p.payDay) : 1,
+    cycleKey: (typeof p.cycleKey === 'string' && /^\d{4}-\d{1,2}$/.test(p.cycleKey)) ? p.cycleKey : null,
+    months: [],
     colors: {
       green: isHexColor(p.colors && p.colors.green) ? p.colors.green : '#28273a',
       red: isHexColor(p.colors && p.colors.red) ? p.colors.red : '#ff2244'
@@ -751,8 +898,15 @@ function decodeProfile(code) {
     expenses: []
   };
 
+  (Array.isArray(p.months) ? p.months : []).forEach(function (m) {
+    if (m && typeof m.key === 'string' && /^\d{4}-\d{1,2}$/.test(m.key)) {
+      st.months.push({ key: m.key, budget: (+m.budget > 0) ? +m.budget : 0, income: (+m.income > 0) ? +m.income : 0 });
+    }
+  });
+
   st.expenses = (Array.isArray(p.expenses) ? p.expenses : []).map(function (e) {
-    return { id: +e.id || uid(), catId: +e.catId, subId: +e.subId, amount: +e.amount };
+    return { id: +e.id || uid(), catId: +e.catId, subId: +e.subId, amount: +e.amount,
+      cycle: (typeof e.cycle === 'string' && /^\d{4}-\d{1,2}$/.test(e.cycle)) ? e.cycle : null };
   }).filter(function (e) {
     if (!(e.amount > 0) || !e.catId || !e.subId) return false;
     var cat = null;
@@ -762,6 +916,8 @@ function decodeProfile(code) {
     cat.subitems.forEach(function (s) { if (s.id === e.subId) ok = true; });
     return ok;
   });
+  if (!st.cycleKey) st.cycleKey = cycleKeyFor(new Date(), st.payDay);
+  st.expenses.forEach(function (e) { if (!e.cycle) e.cycle = st.cycleKey; });
 
   return st;
 }
@@ -777,6 +933,7 @@ function applyImported(st) {
 
   state = st;
   openSubs = {};
+  openMonths = {};
   pendingImport = null;
 
   $('#mini-grid').innerHTML = '';
@@ -985,6 +1142,7 @@ function colorPickerModal(initial, cb) {
 }
 
 function expenseModal(exp) {
+  checkCycle();
   var editing = !!exp;
   var selCatId = editing ? exp.catId : (state.categories[0] ? state.categories[0].id : null);
   var selSubId = editing ? exp.subId : null;
@@ -1118,8 +1276,9 @@ function expenseModal(exp) {
       exp.catId = cat.id;
       exp.subId = subId;
       exp.amount = amount;
+      exp.cycle = state.cycleKey;
     } else {
-      state.expenses.push({ id: uid(), catId: cat.id, subId: subId, amount: amount });
+      state.expenses.push({ id: uid(), catId: cat.id, subId: subId, amount: amount, cycle: state.cycleKey });
     }
     closeModal();
     renderAll();
@@ -1166,22 +1325,17 @@ function goScreen(name) {
   });
 }
 
-function updateHeader() {
-  $('#profile-name').textContent = state.profileName;
-}
-
 function renderAll() {
+  checkCycle();
   renderChart();
   renderRows();
+  renderSummary();
   renderSettings();
-  updateHeader();
 }
 
 $$('.tab-btn').forEach(function (b) {
   b.addEventListener('click', function () { goScreen(b.dataset.go); });
 });
-
-$('#profile-chip').addEventListener('click', function () { goScreen('settings'); });
 
 $('#tab-add').addEventListener('click', function () { expenseModal(null); });
 
@@ -1192,6 +1346,14 @@ $('#income-input').addEventListener('change', function () {
 
 $('#budget-input').addEventListener('change', function () {
   state.budget = parseNum(this.value);
+  renderAll();
+});
+
+$('#payday-input').addEventListener('change', function () {
+  var d = Math.round(parseFloat(this.value));
+  state.payDay = isFinite(d) ? Math.min(31, Math.max(1, d)) : 1;
+  this.value = state.payDay;
+  checkCycle();
   renderAll();
 });
 
@@ -1259,6 +1421,7 @@ $('#btn-import-preview').addEventListener('click', function () {
   line('Бюджет:', st.budget > 0 ? fmt(st.budget) : 'не задан');
   line('Категорий:', String(st.categories.length));
   line('Подпунктов:', String(subCount));
+  line('Месяцев истории:', String(st.months.length));
   line('Трат:', String(st.expenses.length) + ' на ' + fmt(spent));
   preview.hidden = false;
   applyBtn.hidden = false;

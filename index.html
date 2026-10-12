@@ -17,9 +17,6 @@
 <main class="app">
   <header class="app-head">
     <h1>График расходов</h1>
-    <button class="profile-chip" id="profile-chip" type="button" title="Профиль и настройки">
-      <span class="pc-ico">👤</span><span id="profile-name">Мой профиль</span>
-    </button>
   </header>
 
   <!-- ЭКРАН 1: КРУГ -->
@@ -65,12 +62,28 @@
     <button class="btn-primary block" id="btn-add-cat" type="button">+ Категория</button>
   </section>
 
-  <!-- ЭКРАН 3: НАСТРОЙКИ -->
+  <!-- ЭКРАН 4: СВОДКА -->
+  <section class="screen" id="screen-summary">
+    <div class="card sum-total-card">
+      <div class="sum-total" id="sum-total"></div>
+    </div>
+    <div id="sum-months"></div>
+  </section>
+
+  <!-- ЭКРАН 5: НАСТРОЙКИ -->
   <section class="screen" id="screen-settings">
 
     <div class="card">
       <label class="field-label" for="name-input">Имя профиля</label>
       <input type="text" class="text-input" id="name-input" maxlength="40" autocomplete="off" spellcheck="false">
+    </div>
+
+    <div class="card">
+      <label class="field-label" for="payday-input">День зарплаты — в 00:00 траты переходят в новый месяц</label>
+      <div class="money-input">
+        <input type="number" id="payday-input" inputmode="numeric" min="1" max="31" step="1" placeholder="1" autocomplete="off">
+        <span class="suffix">день</span>
+      </div>
     </div>
 
     <div class="card">
@@ -112,6 +125,7 @@
   <button class="tab-add" id="tab-add" type="button" title="Добавить трату" aria-label="Добавить трату">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12c-.55 0-1 .45-1 1v7c0 .55.45 1 1 1z"/></svg>
   </button>
+  <button class="tab-btn" data-go="summary" type="button"><span class="t-ico">∑</span><span>Сводка</span></button>
   <button class="tab-btn" data-go="settings" type="button"><span class="t-ico">⚙</span><span>Настройки</span></button>
 </nav>
 

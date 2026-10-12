@@ -81,24 +81,6 @@ h1 {
 }
 @keyframes hue-slide { to { background-position: 200% 0; } }
 
-.profile-chip {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 16px;
-  font-family: inherit; font-size: 13px; font-weight: 600;
-  color: var(--muted);
-  background: rgba(12, 14, 28, 0.7);
-  border: 1px solid rgba(120,140,255,.18);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all .25s;
-}
-.profile-chip:hover {
-  color: var(--text);
-  border-color: rgba(0,229,255,.45);
-  box-shadow: 0 0 14px rgba(0,229,255,.18);
-}
-.pc-ico { font-size: 13px; }
-
 /* ── экраны ─────────────────────────────────────────────── */
 .screen { display: none; }
 .screen.active { display: block; animation: screen-in .3s ease; }
@@ -299,6 +281,81 @@ h1 {
 }
 .info-name { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .info-amt { font-size: 13px; font-weight: 600; }
+
+/* ── сводка ─────────────────────────────────────────────── */
+.sum-total-card { text-align: center; }
+.sum-total {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sum-total .ok { color: #2aff80; text-shadow: 0 0 10px rgba(42,255,128,.4); }
+.sum-total .bad { color: #ff8fa3; text-shadow: 0 0 12px rgba(255,34,68,.7); }
+
+.sum-month { padding: 14px 18px; }
+.sum-head {
+  display: flex; align-items: center; gap: 10px;
+}
+.sum-name {
+  flex: 1;
+  min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 700;
+  overflow: hidden; white-space: nowrap;
+}
+.sum-cur {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  border: 1px solid rgba(0,229,255,.35);
+  border-radius: 999px;
+  background: rgba(0,229,255,.07);
+}
+.sum-saved {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2aff80;
+  font-variant-numeric: tabular-nums;
+}
+.sum-saved.bad { color: #ff8fa3; }
+.sum-saved.none { color: var(--muted); font-weight: 400; }
+
+.sum-body {
+  display: none;
+  flex-direction: column; gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(120,140,255,.08);
+}
+.sum-month.open .sum-body { display: flex; animation: exp-in .25s ease; }
+.sum-month.open .sub-toggle { transform: rotate(90deg); color: var(--cyan); }
+
+.sum-cat {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(8, 10, 22, 0.55);
+  border: 1px solid rgba(120,140,255,.07);
+  font-variant-numeric: tabular-nums;
+}
+.sum-cat-name { flex: 1; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-cat-amt { font-size: 13px; font-weight: 600; }
+
+.sum-sub {
+  display: flex; align-items: center; gap: 10px;
+  padding: 4px 10px 4px 32px;
+  font-variant-numeric: tabular-nums;
+}
+.sum-sub-name { flex: 1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-sub-amt { font-size: 12px; }
 
 /* ── инпуты ─────────────────────────────────────────────── */
 input[type="number"]::-webkit-outer-spin-button,
@@ -821,6 +878,11 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   transform: scale(1.08);
   background-position: 100% 0;
   box-shadow: 0 0 24px rgba(178,107,255,.55);
+}
+
+@media (max-width: 480px) {
+  .tab-btn { padding: 8px 10px; }
+  .tab-add { width: 38px; height: 38px; }
 }
 
 /* ── модалка ────────────────────────────────────────────── */
