@@ -13,8 +13,11 @@ function el(tag, cls, text) {
   return n;
 }
 
+function fmtNum(n) {
+  return n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
 function fmt(n) {
-  return n.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+  return fmtNum(n) + ' Br';
 }
 
 function parseNum(v) {
@@ -102,7 +105,7 @@ function defaultState() {
     profileName: 'Мой профиль',
     income: 0,
     budget: 0,
-    colors: { green: '#2aff80', red: '#ff2244' },
+    colors: { green: '#28273a', red: '#ff2244' },
     categories: [
       mkCat('Еда', '#ff2e88', ['кофе', 'мясо', 'напитки']),
       mkCat('Ежемесячные', '#00e5ff', ['аренда', 'интернет']),
@@ -302,16 +305,15 @@ function renderMinis() {
       wrap.appendChild(center);
       card.appendChild(wrap);
       var nameEl = el('div', 'mini-name');
-      var infoEl = el('div', 'mini-info');
       var remEl = el('div', 'mini-rem');
       card.appendChild(nameEl);
-      card.appendChild(infoEl);
       card.appendChild(remEl);
       grid.appendChild(card);
+      card.addEventListener('click', function () { catInfoModal(cat); });
 
       m = miniMap[cat.id] = {
         card: card, svg: svg, donut: new Donut(svg),
-        center: center, name: nameEl, info: infoEl, rem: remEl
+        center: center, name: nameEl, rem: remEl
       };
     }
 
@@ -323,12 +325,11 @@ function renderMinis() {
 
     m.donut.update(res.segs);
     m.svg.classList.toggle('over', res.over);
-    m.center.textContent = fmt(spent);
+    m.center.textContent = fmtNum(spent) + (lim > 0 ? ' / ' + fmtNum(lim) : '');
     m.name.textContent = cat.name;
     m.name.style.color = cat.color;
 
     if (lim > 0) {
-      m.info.textContent = 'из ' + fmt(lim);
       if (res.over) {
         m.rem.textContent = 'перерасход +' + fmt(spent - lim);
         m.rem.className = 'mini-rem bad';
@@ -337,7 +338,6 @@ function renderMinis() {
         m.rem.className = 'mini-rem';
       }
     } else {
-      m.info.textContent = 'без лимита';
       m.rem.textContent = '';
     }
   });
@@ -348,6 +348,41 @@ function renderMinis() {
       delete miniMap[id];
     }
   });
+}
+
+function catInfoModal(cat) {
+  var lim = cat.limit;
+  var spent = catSpent(cat);
+
+  var box = el('div');
+  var title = el('div', 'm-title', cat.name);
+  title.style.color = cat.color;
+  box.appendChild(title);
+  box.appendChild(el('div', 'm-text', 'Лимит: ' + (lim > 0 ? fmt(lim) : 'без лимита') + ' · потрачено ' + fmt(spent)));
+
+  var rows = el('div', 'info-rows');
+  cat.subitems.forEach(function (sub) {
+    var r = el('div', 'info-row');
+    var dot = el('span', 'bk-dot');
+    dot.style.color = sub.color;
+    r.appendChild(dot);
+    r.appendChild(el('span', 'info-name', sub.name));
+    r.appendChild(el('span', 'info-amt', fmt(subSpent(cat, sub))));
+    rows.appendChild(r);
+  });
+  if (!cat.subitems.length) {
+    rows.appendChild(el('div', 'exp-empty-sm', 'подпунктов нет'));
+  }
+  box.appendChild(rows);
+
+  var btns = el('div', 'm-btns');
+  var close = el('button', 'btn-ghost', 'Закрыть');
+  close.type = 'button';
+  close.addEventListener('click', closeModal);
+  btns.appendChild(close);
+  box.appendChild(btns);
+
+  openModal(box);
 }
 
 /* ═══════════════ экран «Строки» ═══════════════ */
@@ -463,7 +498,7 @@ function buildCatCard(cat) {
     renderAll();
   });
   wrap.appendChild(inp);
-  wrap.appendChild(el('span', 'suffix', '₽'));
+  wrap.appendChild(el('span', 'suffix', 'Br'));
   limRow.appendChild(wrap);
   card.appendChild(limRow);
 
@@ -596,7 +631,8 @@ function renderSettings() {
   var list = $('#colors-list');
   list.innerHTML = '';
   state.categories.forEach(function (cat) {
-    var row = el('div', 'color-row');
+    var group = el('div', 'colors-group');
+    var row = el('div', 'color-row catrow');
     var cin = el('input');
     cin.type = 'color';
     cin.value = cat.color;
@@ -608,7 +644,7 @@ function renderSettings() {
     cin.addEventListener('change', renderAll);
     row.appendChild(cin);
     row.appendChild(el('span', 'color-name', cat.name));
-    list.appendChild(row);
+    group.appendChild(row);
 
     cat.subitems.forEach(function (sub) {
       var srow = el('div', 'color-row subrow');
@@ -623,9 +659,9 @@ function renderSettings() {
       sin.addEventListener('change', renderAll);
       srow.appendChild(sin);
       srow.appendChild(el('span', 'color-name', sub.name));
-      srow.appendChild(el('span', 'color-cat', cat.name));
-      list.appendChild(srow);
+      group.appendChild(srow);
     });
+    list.appendChild(group);
   });
 
   $('#share-code').value = encodeProfile();
@@ -660,7 +696,7 @@ function decodeProfile(code) {
     income: (isFinite(+p.income) && +p.income > 0) ? +p.income : 0,
     budget: (isFinite(+p.budget) && +p.budget > 0) ? +p.budget : 0,
     colors: {
-      green: isHexColor(p.colors && p.colors.green) ? p.colors.green : '#2aff80',
+      green: isHexColor(p.colors && p.colors.green) ? p.colors.green : '#28273a',
       red: isHexColor(p.colors && p.colors.red) ? p.colors.red : '#ff2244'
     },
     categories: p.categories.map(function (c) {
@@ -868,7 +904,7 @@ function expenseModal(exp) {
   amt.autocomplete = 'off';
   if (editing) amt.value = exp.amount;
   amtWrap.appendChild(amt);
-  amtWrap.appendChild(el('span', 'suffix', '₽'));
+  amtWrap.appendChild(el('span', 'suffix', 'Br'));
   box.appendChild(amtWrap);
 
   function drawCats() {

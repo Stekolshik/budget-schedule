@@ -4,7 +4,7 @@
   --card-border: rgba(120, 140, 255, 0.14);
   --text: #e8ecff;
   --muted: #7d86ad;
-  --green: #2aff80;
+  --green: #28273a;
   --red: #ff2244;
   --pink: #ff2e88;
   --cyan: #00e5ff;
@@ -139,7 +139,7 @@ h1 {
   aspect-ratio: 1;
 }
 
-.donut { width: 100%; height: 100%; display: block; }
+.donut { width: 100%; height: 100%; display: block; overflow: visible; }
 
 .donut .track {
   fill: none;
@@ -216,7 +216,7 @@ h1 {
   padding: 5px 14px;
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
-  color: var(--green);
+  color: #2aff80;
   border: 1px solid rgba(42,255,128,.35);
   background: rgba(42,255,128,.07);
   box-shadow: 0 0 12px rgba(42,255,128,.15), inset 0 0 10px rgba(42,255,128,.05);
@@ -232,7 +232,7 @@ h1 {
 .dc-rem {
   font-size: 13px;
   font-weight: 600;
-  color: var(--green);
+  color: #2aff80;
   text-shadow: 0 0 10px rgba(42,255,128,.4);
   font-variant-numeric: tabular-nums;
 }
@@ -252,6 +252,7 @@ h1 {
   margin-bottom: 0;
   padding: 14px 10px;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
+  cursor: pointer;
 }
 
 .mini-donut-wrap {
@@ -265,10 +266,10 @@ h1 {
 .mini-center {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  padding: 0 16%;
+  padding: 0 12%;
   text-align: center;
 }
 .mini-card .donut.over + .mini-center { color: #ff8fa3; }
@@ -280,20 +281,30 @@ h1 {
   letter-spacing: .02em;
 }
 
-.mini-info {
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .mini-rem {
   font-size: 12px;
-  color: var(--green);
+  color: #2aff80;
   font-variant-numeric: tabular-nums;
 }
 .mini-rem.bad { color: #ff8fa3; }
 
+.info-rows { display: flex; flex-direction: column; gap: 6px; }
+.info-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(8, 10, 22, 0.55);
+  border: 1px solid rgba(120,140,255,.07);
+  font-variant-numeric: tabular-nums;
+}
+.info-name { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-amt { font-size: 13px; font-weight: 600; }
+
 /* ── инпуты ─────────────────────────────────────────────── */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+
 .money-input { position: relative; }
 
 .money-input input {
@@ -507,7 +518,7 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 .income-summary b { color: var(--text); font-weight: 600; }
-.income-summary .ok { color: var(--green); }
+.income-summary .ok { color: #2aff80; }
 .income-summary .bad { color: #ff8fa3; }
 .income-card .money-input + .field-label { margin-top: 14px; }
 
@@ -676,16 +687,19 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
   display: flex; align-items: center; gap: 12px;
   padding: 7px 2px;
 }
+.colors-group { padding: 8px 0 2px; border-top: 1px solid rgba(120,140,255,.08); }
+.colors-group:first-child { border-top: none; padding-top: 0; }
+.color-row.catrow .color-name { font-weight: 700; }
 .color-row.subrow { padding-left: 28px; }
+.color-row.subrow .color-name { font-size: 13px; color: var(--muted); }
 .color-name { font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.color-cat { font-size: 12px; color: var(--muted); flex-shrink: 0; }
 
 .import-msg {
   margin-top: 10px;
   font-size: 13px;
   min-height: 18px;
 }
-.import-msg.ok { color: var(--green); }
+.import-msg.ok { color: #2aff80; }
 .import-msg.bad { color: #ff8fa3; }
 
 .import-preview {
@@ -739,9 +753,8 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
   width: 42px; height: 42px;
   border: none; border-radius: 50%;
   cursor: pointer;
-  font-family: inherit;
-  font-size: 22px;
-  line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
   color: #0a0a14;
   background: linear-gradient(135deg, var(--pink), var(--violet), var(--cyan));
   background-size: 200%;

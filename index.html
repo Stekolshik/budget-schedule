@@ -34,8 +34,8 @@
         </svg>
         <div class="donut-center">
           <span class="dc-label">Потрачено</span>
-          <span class="dc-spent" id="dc-spent">0 ₽</span>
-          <span class="dc-budget" id="dc-budget">задайте доход</span>
+          <span class="dc-spent" id="dc-spent">0 Br</span>
+          <span class="dc-budget" id="dc-budget">задайте бюджет</span>
           <span class="dc-badge" id="dc-badge" hidden></span>
           <span class="dc-rem" id="dc-rem"></span>
         </div>
@@ -50,12 +50,12 @@
       <label class="field-label" for="income-input">Доход</label>
       <div class="money-input">
         <input type="number" id="income-input" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">
-        <span class="suffix">₽</span>
+        <span class="suffix">Br</span>
       </div>
-      <label class="field-label" for="budget-input">Бюджет — желаемый лимит трат</label>
+      <label class="field-label" for="budget-input">Желаемый лимит</label>
       <div class="money-input">
         <input type="number" id="budget-input" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">
-        <span class="suffix">₽</span>
+        <span class="suffix">Br</span>
       </div>
       <div class="income-summary" id="income-summary"></div>
     </div>
@@ -88,7 +88,7 @@
 
     <div class="card">
       <span class="field-label">Поделиться профилем</span>
-      <p class="hint">Код содержит всё: имя, категории, подпункты, лимиты, цвета и траты. Передай его — на другом устройстве вставят в «Импорт».</p>
+      <p class="hint">Код содержит всё: имя, категории, подпункты, лимиты, цвета и траты. Передай его - на другом устройстве вставят в «Импорт».</p>
       <textarea class="code-area" id="share-code" readonly spellcheck="false"></textarea>
       <button class="btn-primary block" id="btn-copy" type="button">Скопировать код</button>
     </div>
@@ -109,7 +109,9 @@
 <nav class="tabbar">
   <button class="tab-btn active" data-go="chart" type="button"><span class="t-ico">◉</span><span>Круг</span></button>
   <button class="tab-btn" data-go="rows" type="button"><span class="t-ico">☰</span><span>Строки</span></button>
-  <button class="tab-add" id="tab-add" type="button" title="Добавить трату" aria-label="Добавить трату">+</button>
+  <button class="tab-add" id="tab-add" type="button" title="Добавить трату" aria-label="Добавить трату">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12c-.55 0-1 .45-1 1v7c0 .55.45 1 1 1z"/></svg>
+  </button>
   <button class="tab-btn" data-go="settings" type="button"><span class="t-ico">⚙</span><span>Настройки</span></button>
 </nav>
 
