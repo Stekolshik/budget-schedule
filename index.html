@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#07070f">
+<link rel="icon" href="data:,">
+<title>График расходов</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="chart">
+
+<div class="bg-grid"></div>
+<div class="blob"></div>
+<div class="blob b2"></div>
+
+<main class="app">
+  <header class="app-head">
+    <h1>График расходов</h1>
+    <button class="profile-chip" id="profile-chip" type="button" title="Профиль и настройки">
+      <span class="pc-ico">👤</span><span id="profile-name">Мой профиль</span>
+    </button>
+  </header>
+
+  <!-- ЭКРАН 1: КРУГ -->
+  <section class="screen active" id="screen-chart">
+    <div class="card chart-card">
+      <div class="donut-wrap donut-main">
+        <svg class="donut" id="main-donut" viewBox="0 0 320 320" role="img" aria-label="Общий график расходов">
+          <g transform="rotate(-90 160 160)">
+            <circle class="track" cx="160" cy="160" r="140"/>
+            <g class="arcs"></g>
+          </g>
+        </svg>
+        <div class="donut-center">
+          <span class="dc-label">Потрачено</span>
+          <span class="dc-spent" id="dc-spent">0 ₽</span>
+          <span class="dc-budget" id="dc-budget">задайте доход</span>
+          <span class="dc-badge" id="dc-badge" hidden></span>
+          <span class="dc-rem" id="dc-rem"></span>
+        </div>
+      </div>
+    </div>
+    <div class="mini-grid" id="mini-grid"></div>
+  </section>
+
+  <!-- ЭКРАН 2: СТРОКИ -->
+  <section class="screen" id="screen-rows">
+    <div class="card income-card">
+      <label class="field-label" for="income-input">Доход</label>
+      <div class="money-input">
+        <input type="number" id="income-input" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">
+        <span class="suffix">₽</span>
+      </div>
+      <label class="field-label" for="budget-input">Бюджет — желаемый лимит трат</label>
+      <div class="money-input">
+        <input type="number" id="budget-input" inputmode="decimal" min="0" step="any" placeholder="0" autocomplete="off">
+        <span class="suffix">₽</span>
+      </div>
+      <div class="income-summary" id="income-summary"></div>
+    </div>
+
+    <div id="cat-tree"></div>
+
+    <button class="btn-primary block" id="btn-add-cat" type="button">+ Категория</button>
+  </section>
+
+  <!-- ЭКРАН 3: НАСТРОЙКИ -->
+  <section class="screen" id="screen-settings">
+
+    <div class="card">
+      <label class="field-label" for="name-input">Имя профиля</label>
+      <input type="text" class="text-input" id="name-input" maxlength="40" autocomplete="off" spellcheck="false">
+    </div>
+
+    <div class="card">
+      <span class="field-label">Акцентные цвета</span>
+      <div class="accent-row">
+        <label class="accent-item"><input type="color" id="color-green"> <span>остаток</span></label>
+        <label class="accent-item"><input type="color" id="color-red"> <span>перерасход</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="field-label">Цвета категорий и подпунктов</span>
+      <div id="colors-list"></div>
+    </div>
+
+    <div class="card">
+      <span class="field-label">Поделиться профилем</span>
+      <p class="hint">Код содержит всё: имя, категории, подпункты, лимиты, цвета и траты. Передай его — на другом устройстве вставят в «Импорт».</p>
+      <textarea class="code-area" id="share-code" readonly spellcheck="false"></textarea>
+      <button class="btn-primary block" id="btn-copy" type="button">Скопировать код</button>
+    </div>
+
+    <div class="card">
+      <span class="field-label">Импорт профиля</span>
+      <p class="hint">Вставь код профиля и нажми «Превью».</p>
+      <textarea class="code-area" id="import-code" spellcheck="false" placeholder="NEON1 …"></textarea>
+      <button class="btn-ghost" id="btn-import-preview" type="button">Превью</button>
+      <div class="import-msg" id="import-msg"></div>
+      <div class="import-preview" id="import-preview" hidden></div>
+      <button class="btn-danger block" id="btn-import-apply" type="button" hidden>Заменить профиль</button>
+    </div>
+
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button class="tab-btn active" data-go="chart" type="button"><span class="t-ico">◉</span><span>Круг</span></button>
+  <button class="tab-btn" data-go="rows" type="button"><span class="t-ico">☰</span><span>Строки</span></button>
+  <button class="tab-add" id="tab-add" type="button" title="Добавить трату" aria-label="Добавить трату">+</button>
+  <button class="tab-btn" data-go="settings" type="button"><span class="t-ico">⚙</span><span>Настройки</span></button>
+</nav>
+
+<div class="modal-overlay" id="modal" hidden>
+  <div class="modal-box" id="modal-box"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
