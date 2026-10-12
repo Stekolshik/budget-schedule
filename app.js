@@ -75,6 +75,33 @@ function shiftHue(hex, deg) {
   var c = hexToHsl(hex);
   return hslToHex(c[0] + deg, c[1], c[2]);
 }
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  var h = 0;
+  if (d) {
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+  }
+  return [h, max ? d / max : 0, max];
+}
+function hsvToHex(h, s, v) {
+  h = ((h % 360) + 360) % 360; s = Math.min(1, Math.max(0, s)); v = Math.min(1, Math.max(0, v));
+  var c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+  var rgb;
+  if (h < 60) rgb = [c, x, 0];
+  else if (h < 120) rgb = [x, c, 0];
+  else if (h < 180) rgb = [0, c, x];
+  else if (h < 240) rgb = [0, x, c];
+  else if (h < 300) rgb = [x, 0, c];
+  else rgb = [c, 0, x];
+  return '#' + rgb.map(function (ch) {
+    var n = Math.round((ch + m) * 255);
+    return (n < 16 ? '0' : '') + n.toString(16);
+  }).join('');
+}
 function isHexColor(v) {
   return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 }
@@ -625,38 +652,45 @@ function renderSettings() {
   if (document.activeElement !== nameInput) {
     nameInput.value = state.profileName;
   }
-  $('#color-green').value = state.colors.green;
-  $('#color-red').value = state.colors.red;
+  var gBtn = $('#color-green'), rBtn = $('#color-red');
+  gBtn.style.background = state.colors.green;
+  gBtn.style.setProperty('--swatch', state.colors.green);
+  rBtn.style.background = state.colors.red;
+  rBtn.style.setProperty('--swatch', state.colors.red);
 
   var list = $('#colors-list');
   list.innerHTML = '';
   state.categories.forEach(function (cat) {
     var group = el('div', 'colors-group');
     var row = el('div', 'color-row catrow');
-    var cin = el('input');
-    cin.type = 'color';
-    cin.value = cat.color;
+    var cin = el('button', 'swatch');
+    cin.type = 'button';
     cin.title = 'Цвет категории';
-    cin.addEventListener('input', function () {
-      cat.color = this.value;
-      renderChart();
+    cin.style.background = cat.color;
+    cin.style.setProperty('--swatch', cat.color);
+    cin.addEventListener('click', function () {
+      colorPickerModal(cat.color, function (hex2) {
+        cat.color = hex2;
+        renderAll();
+      });
     });
-    cin.addEventListener('change', renderAll);
     row.appendChild(cin);
     row.appendChild(el('span', 'color-name', cat.name));
     group.appendChild(row);
 
     cat.subitems.forEach(function (sub) {
       var srow = el('div', 'color-row subrow');
-      var sin = el('input');
-      sin.type = 'color';
-      sin.value = sub.color;
+      var sin = el('button', 'swatch');
+      sin.type = 'button';
       sin.title = 'Цвет подпункта';
-      sin.addEventListener('input', function () {
-        sub.color = this.value;
-        renderChart();
+      sin.style.background = sub.color;
+      sin.style.setProperty('--swatch', sub.color);
+      sin.addEventListener('click', function () {
+        colorPickerModal(sub.color, function (hex2) {
+          sub.color = hex2;
+          renderAll();
+        });
       });
-      sin.addEventListener('change', renderAll);
       srow.appendChild(sin);
       srow.appendChild(el('span', 'color-name', sub.name));
       group.appendChild(srow);
@@ -852,6 +886,102 @@ function uiConfirm(title, text, cb) {
   box.appendChild(btns);
 
   openModal(box);
+}
+
+function colorPickerModal(initial, cb) {
+  var h0 = rgbToHsv(hexToRgb(initial)[0], hexToRgb(initial)[1], hexToRgb(initial)[2]);
+  var cur = { h: h0[0], s: h0[1], v: h0[2] };
+
+  var box = el('div');
+  box.appendChild(el('div', 'm-title', 'Выбор цвета'));
+
+  var area = el('div', 'cp-area');
+  var dot = el('div', 'cp-dot');
+  area.appendChild(dot);
+  box.appendChild(area);
+
+  var hue = el('input', 'cp-hue');
+  hue.type = 'range';
+  hue.min = '0';
+  hue.max = '360';
+  hue.step = '1';
+  box.appendChild(hue);
+
+  var row = el('div', 'cp-row');
+  var prev = el('div', 'cp-preview');
+  var hex = el('input', 'text-input cp-hex');
+  hex.type = 'text';
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+  hex.placeholder = '#ff2e88';
+  row.appendChild(prev);
+  row.appendChild(hex);
+  box.appendChild(row);
+
+  function curHex() { return hsvToHex(cur.h, cur.s, cur.v); }
+  function draw() {
+    area.style.background =
+      'linear-gradient(to top, #000, rgba(0,0,0,0)), ' +
+      'linear-gradient(to right, #fff, rgba(255,255,255,0)), ' +
+      hsvToHex(cur.h, 1, 1);
+    dot.style.left = (cur.s * 100) + '%';
+    dot.style.top = ((1 - cur.v) * 100) + '%';
+    dot.style.background = curHex();
+    hue.value = String(Math.round(cur.h));
+    prev.style.background = curHex();
+    prev.style.boxShadow = '0 0 14px ' + curHex();
+    if (document.activeElement !== hex) hex.value = curHex();
+  }
+  function areaPick(e) {
+    var r = area.getBoundingClientRect();
+    cur.s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    cur.v = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    draw();
+  }
+  area.addEventListener('pointerdown', function (e) {
+    area.setPointerCapture(e.pointerId);
+    areaPick(e);
+    function move(ev) { areaPick(ev); }
+    function up() {
+      area.removeEventListener('pointermove', move);
+      area.removeEventListener('pointerup', up);
+    }
+    area.addEventListener('pointermove', move);
+    area.addEventListener('pointerup', up);
+  });
+  hue.addEventListener('input', function () {
+    cur.h = +this.value;
+    draw();
+  });
+  hex.addEventListener('change', function () {
+    var v = this.value.trim().toLowerCase();
+    if (isHexColor(v)) {
+      var c = hexToRgb(v);
+      var r = rgbToHsv(c[0], c[1], c[2]);
+      cur = { h: r[0], s: r[1], v: r[2] };
+    } else {
+      shake(hex);
+    }
+    this.value = curHex();
+    draw();
+  });
+
+  var btns = el('div', 'm-btns');
+  var cancel = el('button', 'btn-ghost', 'Отмена');
+  cancel.type = 'button';
+  cancel.addEventListener('click', closeModal);
+  var ok = el('button', 'btn-primary', 'ОК');
+  ok.type = 'button';
+  ok.addEventListener('click', function () {
+    closeModal();
+    cb(curHex());
+  });
+  btns.appendChild(cancel);
+  btns.appendChild(ok);
+  box.appendChild(btns);
+
+  openModal(box);
+  draw();
 }
 
 function expenseModal(exp) {
@@ -1077,16 +1207,18 @@ $('#name-input').addEventListener('change', function () {
   renderAll();
 });
 
-$('#color-green').addEventListener('input', function () {
-  state.colors.green = this.value;
-  renderChart();
+$('#color-green').addEventListener('click', function () {
+  colorPickerModal(state.colors.green, function (hex2) {
+    state.colors.green = hex2;
+    renderAll();
+  });
 });
-$('#color-green').addEventListener('change', renderAll);
-$('#color-red').addEventListener('input', function () {
-  state.colors.red = this.value;
-  renderChart();
+$('#color-red').addEventListener('click', function () {
+  colorPickerModal(state.colors.red, function (hex2) {
+    state.colors.red = hex2;
+    renderAll();
+  });
 });
-$('#color-red').addEventListener('change', renderAll);
 
 $('#btn-copy').addEventListener('click', function () {
   copyText($('#share-code').value, this);
