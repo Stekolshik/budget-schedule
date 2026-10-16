@@ -1,1 +1,14 @@
 .zcode/
+node_modules/
+
+# Capacitor: генерируется «npm run sync»
+www/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/
+
+# Android: сборочные артефакты и локальные пути
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release/
+local.properties

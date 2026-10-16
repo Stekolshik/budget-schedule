@@ -1,0 +1,26 @@
+{
+  "name": "neon-budget",
+  "version": "1.0.0",
+  "description": "Личное веб-приложение учёта расходов. Не для публикации — только для себя.\r Автор управляет разработкой вручную, итерациями: веб-версия → позже сборка в Android APK (Capacitor/WebView) по отдельной команде.",
+  "main": "app.js",
+  "scripts": {
+    "sync": "node -e \"const fs=require('fs'); fs.mkdirSync('www',{recursive:true}); ['index.html','style.css','app.js'].forEach(f=>fs.copyFileSync(f,'www/'+f))\" && cap sync android"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Stekolshik/budget-schedule.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Stekolshik/budget-schedule/issues"
+  },
+  "homepage": "https://github.com/Stekolshik/budget-schedule#readme",
+  "dependencies": {
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/cli": "^8.5.3",
+    "@capacitor/core": "^8.5.3"
+  }
+}

@@ -27,8 +27,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── фон: сетка + светящиеся пятна ─────────────────────── */
-.bg-grid, .blob { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+/* ── фон: фото + сетка + светящиеся пятна ───────────────── */
+.bg-photo, .bg-grid, .blob { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+
+.bg-photo { background-size: cover; background-position: center; }
+.bg-photo::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: rgba(7, 7, 15, 0.8);
+}
 
 .bg-grid {
   background:
@@ -41,7 +48,7 @@ body {
 .blob {
   width: 55vmax; height: 55vmax; inset: auto; top: -18vmax; left: -12vmax;
   background: radial-gradient(circle, rgba(255,46,136,.13), transparent 65%);
-  filter: blur(30px);
+  will-change: transform;
   animation: drift1 26s ease-in-out infinite alternate;
 }
 .blob.b2 {
@@ -278,12 +285,15 @@ h1 {
   background: rgba(8, 10, 22, 0.55);
   border: 1px solid rgba(120,140,255,.07);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color .2s;
 }
+.info-row:hover { border-color: rgba(0,229,255,.35); }
 .info-name { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .info-amt { font-size: 13px; font-weight: 600; }
 
 /* ── сводка ─────────────────────────────────────────────── */
-.sum-total-card { text-align: center; }
+.sum-total-card { text-align: center; cursor: pointer; }
 .sum-total {
   font-size: 15px;
   font-weight: 600;
@@ -293,9 +303,33 @@ h1 {
 .sum-total .ok { color: #2aff80; text-shadow: 0 0 10px rgba(42,255,128,.4); }
 .sum-total .bad { color: #ff8fa3; text-shadow: 0 0 12px rgba(255,34,68,.7); }
 
+.sum-nav-card {
+  display: flex; align-items: center; gap: 10px;
+}
+.sum-nav-card .btn-ghost, .sum-nav-card .btn-primary {
+  flex-shrink: 0;
+  width: 48px;
+  padding: 10px 0;
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+}
+.sum-nav-month {
+  flex: 1; min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
 .sum-month { padding: 14px 18px; }
 .sum-head {
   display: flex; align-items: center; gap: 10px;
+  cursor: pointer;
+}
+.sum-month.sel {
+  border-color: rgba(0,229,255,.45);
+  box-shadow: 0 0 22px rgba(0,229,255,.16);
 }
 .sum-name {
   flex: 1;
@@ -305,19 +339,6 @@ h1 {
   line-height: 1.5;
   font-weight: 700;
   overflow: hidden; white-space: nowrap;
-}
-.sum-cur {
-  flex-shrink: 0;
-  padding: 2px 9px;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--cyan);
-  border: 1px solid rgba(0,229,255,.35);
-  border-radius: 999px;
-  background: rgba(0,229,255,.07);
 }
 .sum-saved {
   font-size: 13px;
@@ -489,6 +510,10 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   color: var(--text);
   border-color: rgba(120,140,255,.45);
   box-shadow: 0 0 12px rgba(120,140,255,.15);
+}
+.btn-ghost:disabled, .btn-primary:disabled {
+  opacity: .35;
+  pointer-events: none;
 }
 
 .btn-danger {
@@ -724,6 +749,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   font-size: 13px; color: var(--muted);
   cursor: pointer;
 }
+.bg-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .swatch {
   width: 34px; height: 34px;
