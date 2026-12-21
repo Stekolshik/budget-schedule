@@ -1,69 +1,58 @@
-# График расходов (неон-трекер бюджета)
+# Budget Schedule (neon expense tracker)
 
-Личное веб-приложение учёта расходов. Не для публикации — только для себя.
-Автор управляет разработкой вручную, итерациями: веб-версия → позже сборка в Android APK (Capacitor/WebView) по отдельной команде.
+Personal expense tracking app. Web build for debugging + Android APK via Capacitor/WebView.
 
-## Стек и принципы
+## Stack & principles
 
-- **Веб-часть — чистый HTML/CSS/JS:** три файла `index.html`, `style.css`, `app.js`, открывается с диска (file://), офлайн.
-- **Обёртка Capacitor → Android APK** (`android/`, npm-пакеты `@capacitor/*`, плагин `@capacitor/filesystem`). Правки веб-части → `npm run sync` (копирует файлы в `www/` и обновляет Android-проект) → пересборка APK.
-- **Данные в localStorage** (`neon-budget-v1`): сохраняются при каждом изменении (`renderAll` → `saveState`), загружаются при старте. Сброс — очисткой localStorage браузера.
-- Тёмная **неон-тема**: светящиеся дуги (glow через drop-shadow), анимации переходов, пульсация. Не трогать общий стиль без явной просьбы. Настраиваемые цвета интерфейса (`state.ui`: акценты pink/cyan/violet, текст, второстепенный) и фон-картинка (`state.bg`, dataURL, сжимается в canvas до 1600px и затемняется оверлеем).
-- Проект **не тестировать автоматически** и не запускать — автор отлаживает руками в браузере и сам сообщает о проблемах.
+- **Web part — plain HTML/CSS/JS:** three files (`index.html`, `style.css`, `app.js`), runs from disk (file://), offline.
+- **Capacitor → Android APK** (`android/`, npm packages `@capacitor/*`, plugin `@capacitor/filesystem`). After editing the web part: `npm run sync` (copies the files into `www/` and updates the Android project) → rebuild the APK.
+- **Data in localStorage:** `neon-budget-v1` — state without the background; `neon-budget-bg` — background image (written only when the background changes); `neon-budget-snap` — auto-snapshot bookkeeping. Saved on every change (`renderAll` → `saveState`), loaded at startup; the legacy format (background inside the main key) migrates automatically. On write failure (quota overflow) a warning shows at the top of Settings; unreadable JSON is backed up to `neon-budget-v1-broken` before being overwritten. Reset — clearing the browser's localStorage.
+- Dark **neon theme**: glowing arcs (drop-shadow glow), transition animations, pulsing. Do not change the overall style without an explicit request. Customizable UI colors (`state.ui`: pink/cyan/violet accents, text, muted) and background image (`state.bg`, dataURL, downscaled via canvas to 1600px and dimmed with an overlay).
 
-## Сборка APK (Windows)
+## APK build (Windows)
 
-- Инструменты: `C:\KENSHI\РАБОТА\Apk tools` (JDK 17/21, android-sdk с platform-36, build-tools 35). Путь с кириллицей/пробелом опасен для aapt2/Gradle — используем junction: `C:\KENSHI\apktools` → папка инструментов (mklink /J, создан).
+- Toolchain: `C:\KENSHI\РАБОТА\Apk tools` (JDK 17/21, android-sdk with platform-36, build-tools 35). The path contains Cyrillic and a space, which aapt2/Gradle dislike — an ASCII junction is used: `C:\KENSHI\apktools` → the tool folder (`mklink /J`, already created).
 - `android/local.properties`: `sdk.dir=C:/KENSHI/apktools/android-sdk`.
 - JAVA_HOME: `C:\KENSHI\apktools\jdk-21\jdk-21.0.13.1+2`.
-- Сборка: `cd android && gradlew.bat assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`.
-- В `android/gradle.properties` понижены лимиты памяти (машина с малым файлом подкачки).
+- Build: `cd android && gradlew.bat assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`.
+- Memory limits are lowered in `android/gradle.properties` (machine with a small pagefile).
 
-## Модель данных (см. `state` в app.js)
+## Data model (see `state` in app.js)
 
-- `income` — «Доход», вся сумма; от неё считается второй остаток (пока выводится в карточке на «Тратах»).
-- `budget` — «Бюджет» («Желаемый лимит»); главный круг и его остаток/перерасход считаются от бюджета.
-- `cycleKey` — ключ выбранного месяца `'YYYY-M'`. Календаря и автоперехода по дате нет: месяц меняется только вручную кнопками в «Сводке» (`setActiveMonth`). При уходе с месяца его бюджет/доход фиксируются в снапшот; у каждого месяца свои значения, новый месяц наследует их с чистыми тратами. Все экраны и добавление трат работают с выбранным месяцем.
-- `months` — снапшоты невыбранных месяцев: `{key, budget, income}`; потрачено/сохранилено считаются из трат по `cycle`.
-- Категории: имя, цвет, `limit` (желаемый бюджет категории, задаётся вручную; 0 = без лимита).
-- Подпункты внутри категории: имя, цвет. **Лимитов у подпунктов нет — только траты.**
-- Траты: `{catId, subId, amount, cycle}` — привязаны к подпункту и месячному циклу; все экраны кроме «Сводки» показывают только выбранный цикл.
-- Стартовый профиль: Еда (кофе, мясо, напитки), Ежемесячные (аренда, интернет), Развлечения (кино, игры).
+- `income` — total money; the income-based remainder is shown on the Expenses screen.
+- `budget` — desired spending limit; the main chart and its remainder/overspend are calculated against the budget.
+- `cycleKey` — selected month key `'YYYY-M'`. No calendar / automatic date transition: the month changes only via the buttons in Summary (`setActiveMonth`). Leaving a month snapshots its budget/income; each month keeps its own values, a new month inherits them with clean expenses. All screens and expense adding work with the selected month.
+- `months` — snapshots of non-selected months: `{key, budget, income}`; spent/saved are computed from expenses by `cycle`.
+- Categories: name, color, `limit` (desired category budget, manual; 0 = no limit).
+- Subitems inside a category: name, color. **Subitems have no limits — expenses only.**
+- Expenses: `{catId, subId, amount, cycle}` — tied to a subitem and a month cycle; all screens except Summary show only the selected cycle.
+- Starter profile: Food (coffee, meat, drinks), Monthly (rent, internet), Entertainment (cinema, games).
 
-Источник структуры — гугл-таблица автора («Личный месячный бюджет»: Доход, категории с планом, подпункты с план/факт/разница). **Числа из таблицы не используются**, только концепция.
+## Screens (bottom tab bar: Chart | Expenses | + | Summary | Settings)
 
-## Экраны (нижний таб-бар: Круг | Траты | + | Сводка | Настройки)
+1. **Chart** — main SVG donut (100% = Budget): category arcs in their own colors, green ring = remainder. Below it, mini donuts per category (100% = category limit, arcs — subitems in shades of the category color), the center shows "spent / limit"; tapping a mini card opens a details modal, tapping a subitem row inside it shows that subitem's expenses for the selected month (edit / delete / add). The "+" tab button adds an expense.
+2. **Expenses** — Income and Budget fields (two remainders: from the budget and from the income), a tree: category (desired budget, spent, remainder/overspend) → subitems → expandable expenses (edit / delete). Category and subitem CRUD lives here too. Money fields: empty = 0, both dot and comma accepted; unparseable input reverts the field (shake) and never touches the data; the category limit field regains focus after recalculation.
+3. **Summary** — the "Saved in year N" total (months of the selected month's year: snapshots + the selected one; overspend goes negative); tapping it opens the year modal: a large per-category chart of the year plus every expense of the year sorted by amount. Below — a month navigation card ("←" / "→" around the selected month name: back through existing months; forward through existing ones, and from the newest one it creates a new month with clean expenses while the old one moves down with its data) and the month list, top-down, **grouped by years**: a year divider with the year's total ("saved X"), months inside. Current year first, past years stay in history forever. The selected month is highlighted; tapping a month row selects it — expenses are then edited as usual. The expanded card of the selected month has "Delete month" (with confirmation): it erases that cycle's expenses and moves to the previous month. Each month expands into categories → subitems with that cycle's amounts. For FPS, only the active screen is re-rendered (`renderScreen`).
+4. **Settings** — profile name, accent colors (remainder / overspend), UI colors (gradient accents, text, muted), background image (pick / reset), a custom neon color picker (modal: saturation/brightness gradient, hue slider, HEX) for categories and subitems, **snapshots** (see below).
 
-1. **Круг** — главный SVG-донат (100% = Бюджет): дуги категорий своими цветами, зелёное кольцо = остаток. Под ним мини-донаты по каждой категории (100% = лимит категории, дуги — подпункты оттенками цвета категории), в центре «расход / лимит»; клик по мини-карточке — модалка с деталями, клик по строке подпункта в ней — траты подпункта за выбранный месяц (правка/удаление/добавление). Кнопка «+» в таб-баре — добавить трату.
-2. **Траты** — поля Дохода и Бюджета (два остатка: от бюджета и от дохода), дерево: категория (желаемый бюджет, потрачено, остаток/перерасход) → подпункты → раскрывающиеся траты (редактировать/удалить). Здесь же CRUD категорий и подпунктов.
-3. **Сводка** — итог «Сохранили за N год» (месяцы того же года, что и выбранный: снапшоты + выбранный; перерасход — в минус); клик по нему — модалка года: большой круг по категориям года и список всех трат года по убыванию суммы. Ниже — карточка навигации месяцев (стрелки «←» / «→» вокруг имени выбранного месяца: назад по существующим месяцам; вперёд по существующим, с самого свежего — создаётся новый месяц с чистыми тратами, старый уходит вниз с данными) и список месяцев сверху вниз по убыванию **с группировкой по годам**: заголовок-разделитель года с итогом («сохранили X»), внутри — месяцы. Текущий год первым, прошлые года остаются в истории навсегда. Выбранный месяц подсвечен; клик по строке месяца выбирает его — дальше траты правятся обычным способом. В развёрнутой карточке выбранного месяца есть «Удалить месяц» (с подтверждением): стирает траты этого цикла и переходит в предыдущий месяц. Каждый месяц раскрывается в категории → подпункты с суммами того цикла. Ради FPS перерисовывается только активный экран (`renderScreen`).
-4. **Настройки** — имя профиля, акцентные цвета (остаток/перерасход), цвета интерфейса (акценты градиентов, текст, второстепенный), фон-картинка (выбор файла / сброс), свой неоновый пикер цвета (модалка: градиент насыщенности/яркости, ползунок оттенка, HEX) для категорий и подпунктов, **слепки** (см. ниже).
+## Chart logic (`ringLayout` in app.js)
 
-## Ключевая логика круга (`ringLayout` в app.js)
+- The ring = the limit (main chart — Budget, mini charts — category limit).
+- While expenses ≤ limit: value segments + green remainder.
+- On overspend: **a red arc exactly at the overshare ratio** (spent 120% → 20% red), segments compress proportionally into the remaining ring, the chart turns red and pulses. 200%+ — fully red.
+- No limit — neutral mode, shares of the sum, no green/red.
 
-- Круг = лимит (для главного — Бюджет, для мини — лимит категории).
-- Пока траты ≤ лимита: сегменты значений + зелёный остаток.
-- При превышении: **красная дуга ровно по доле превышения** (потрачено 120% → красного 20%), сегменты пропорционально сжимаются в остаток кольца, круг краснеет и пульсирует. 200%+ — весь красный.
-- Без лимита — нейтральный режим, доли от суммы, без зелёного/красного.
+## Snapshots (file-based backups)
 
-## Слепки (резервные копии файлами)
+The `NEON1`/`NEON2` cipher codes were removed — replaced by snapshot files.
 
-Шифр-коды `NEON1`/`NEON2` удалены — вместо них файлы-слепки.
+- **Format** `слепок-YYYY-MM-DD.json`: a compact v2 payload (short keys, arrays, expenses reference month keys by index) plus a `d` date field. Data only: income, budget, months, categories/subitems (name, limit, id), expenses. **Not included**: colors, background, profile name, computed totals.
+- **Phone (APK)**: auto-snapshots via `@capacitor/filesystem` into `Documents/График расходов/Слепки/` (visible in the file manager; the path is shown in Settings). Once a day, on the first data change (on the same day the same file is overwritten; the date-less hash check means no data change → no snapshot, debounced 5 s). Rotation: 30 newest kept, the 31st evicts the oldest. The bookkeeping (`hash`) lives in a separate localStorage key `neon-budget-snap`.
+- Manual "Make snapshot": APK — the file is written into the folder, then a system share attempt; browser — a file download. The "↗" button next to each snapshot in the list does the same for an existing file. **Verified on the author's phone:** the Web Share API with files is unavailable in this WebView — the app says so honestly, and the file is sent from the file manager (which shares to anything: Telegram, Bluetooth, etc.). An in-app share menu would require the `@capacitor/share` plugin (on request).
+- **Import**: pick a file (own, from the list, or foreign) → a preview with a **diff** "now → in snapshot" (income, budget, categories, subitems, months, expenses with totals; "Will appear" / "Will disappear" category lists) → "Replace data". The device's personal settings (name, colors, background) are untouched; categories without colors get palette colors; duplicate months and expenses with an invalid cycle index are dropped instead of silently moving into the active month. A broken file produces an error and nothing else.
+- The settings card shows the **total size of the snapshots** (sum of the file sizes).
 
-- **Формат** `слепок-ГГГГ-ММ-ДД.json`: тот же компактный v2-пayload (короткие ключи, массивы, траты ссылаются на ключи месяцев индексом) плюс поле `d` с датой. Внутри только данные: доход, бюджет, месяцы, категории/подпункты (имя, лимит, id), траты. **Не входят**: цвета, фон, имя профиля, вычисляемые суммы.
-- **Телефон (APK)**: автослепки через `@capacitor/filesystem` в папку `Documents/График расходов/Слепки/` (видна в проводнике; путь показан в настройках). Раз в день при первом изменении данных (в тот же день — перезапись того же файла; hash-детект: данные не менялись — слепок не делается, проверка с debounce 5 с). Ротация: 30 самых свежих, 31-й вытесняет старейший. Учётка (`hash`) — отдельный ключ localStorage `neon-budget-snap`.
-- «Сделать слепок» вручную: APK — файл в папку + системное «Поделиться»; браузер — скачивание файла. У каждого слепка в списке — кнопка «↗»: системный шеринг файла (Telegram, Bluetooth и т.д.).
-- **Импорт**: выбор файла (свой из списка или чужой) → превью с **разницей** «сейчас → в слепке» (доход, бюджет, категории, подпункты, месяцы, траты с суммами; списки «Появятся»/«Исчезнут» по категориям) → «Заменить данные». Личные настройки устройства (имя, цвета, фон) не затрагиваются; категориям без цветов даются цвета палитры. Битый файл — ошибка без последствий.
-- В карточке настроек показывается **общий вес слепков** (сумма размеров файлов).
+## Roadmap
 
-## Планы / роадмап
-
-- Веб-отладка (текущий этап). localStorage и слепки включены, APK собирается.
-- Возможные будущие фичи (не делать без запроса): календарь/даты трат, статистика, релизная (подписанная) сборка.
-
-## Для агента из другого чата
-
-1. Стиль проекта — закон: неон-тема, тёмный фон, существующие паттерны (карточки `.card`, пилюли `.pill`, модалки через `openModal`).
-2. Минимальный diff, ничего не устанавливать без явного разрешения.
-3. Приложение не запускать и не тестировать самому.
-4. APK-этап начинать только по явной команде автора.
+- Working now: web version, debug APK, snapshots, localStorage.
+- Possible future features (only on request): expense dates / calendar, statistics, a release (signed) build, `@capacitor/share` for the in-app share menu, incremental DOM updates instead of full screen re-renders.
