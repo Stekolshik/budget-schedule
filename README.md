@@ -2,6 +2,14 @@
 
 Personal expense tracking app. Web build for debugging + Android APK via Capacitor/WebView.
 
+## Screenshots
+
+| Chart | Expense modal | Summary |
+|---|---|---|
+| <img src="screenshots/01-chart.jpg" width="250"> | <img src="screenshots/02-expense-modal.jpg" width="250"> | <img src="screenshots/03-summary.jpg" width="250"> |
+| **Settings** | **Category details** | |
+| <img src="screenshots/04-settings.jpg" width="250"> | <img src="screenshots/05-category-details.jpg" width="250"> | |
+
 ## Stack & principles
 
 - **Web part — plain HTML/CSS/JS:** three files (`index.html`, `style.css`, `app.js`), runs from disk (file://), offline.
