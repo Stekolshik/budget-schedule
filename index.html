@@ -79,6 +79,8 @@
   <!-- ЭКРАН 5: НАСТРОЙКИ -->
   <section class="screen" id="screen-settings">
 
+    <div class="import-msg bad" id="save-warn" hidden>Не удалось сохранить данные на устройстве: память заполнена. Сделайте слепок и освободите место — иначе изменения пропадут после закрытия.</div>
+
     <div class="card">
       <label class="field-label" for="name-input">Имя профиля</label>
       <input type="text" class="text-input" id="name-input" maxlength="40" autocomplete="off" spellcheck="false">
@@ -113,20 +115,18 @@
     </div>
 
     <div class="card">
-      <span class="field-label">Поделиться профилем</span>
-      <p class="hint">Код содержит только данные: имя, категории, подпункты, лимиты и траты. Цвета и фон не передаются. Передай его - на другом устройстве вставят в «Импорт».</p>
-      <textarea class="code-area" id="share-code" readonly spellcheck="false"></textarea>
-      <button class="btn-primary block" id="btn-copy" type="button">Скопировать код</button>
-    </div>
-
-    <div class="card">
-      <span class="field-label">Импорт профиля</span>
-      <p class="hint">Вставь код профиля и нажми «Превью».</p>
-      <textarea class="code-area" id="import-code" spellcheck="false" placeholder="NEON1 …"></textarea>
-      <button class="btn-ghost" id="btn-import-preview" type="button">Превью</button>
+      <span class="field-label">Слепки данных</span>
+      <p class="hint" id="snap-path"></p>
+      <div class="bg-btns">
+        <button class="btn-primary" id="btn-snap-now" type="button">Сделать слепок</button>
+        <button class="btn-ghost" id="btn-snap-import" type="button">Импортировать слепок</button>
+      </div>
+      <input type="file" id="snap-file" accept=".json,application/json" hidden>
+      <div class="snap-weight" id="snap-weight"></div>
+      <div class="snap-list" id="snap-list"></div>
       <div class="import-msg" id="import-msg"></div>
       <div class="import-preview" id="import-preview" hidden></div>
-      <button class="btn-danger block" id="btn-import-apply" type="button" hidden>Заменить профиль</button>
+      <button class="btn-danger block" id="btn-import-apply" type="button" hidden>Заменить данные</button>
     </div>
 
   </section>

@@ -25,6 +25,12 @@ function parseNum(v) {
   return isFinite(n) && n > 0 ? n : 0;
 }
 
+/* число из денежного поля: пусто → 0; непарсимый текст (badInput) → NaN, чтобы не затереть state */
+function readMoney(inp) {
+  if (inp.validity && inp.validity.badInput) return NaN;
+  return parseNum(String(inp.value).replace(',', '.'));
+}
+
 function shake(node) {
   node.classList.remove('shake');
   void node.offsetWidth;
@@ -256,20 +262,219 @@ function totalSpent() {
 /* ═══════════════ хранение (localStorage) ═══════════════ */
 
 var STORE_KEY = 'neon-budget-v1';
+var BG_KEY = 'neon-budget-bg';   /* фон отдельно: не гоняется через JSON.stringify при каждом изменении */
+var savedBg;                     /* что уже записано в BG_KEY; undefined — надо перезаписать */
+var saveWarned = false;
+var lastSaveOk = true;
 
 function saveState() {
   var clone = {};
   for (var k in state) clone[k] = state[k];
   clone.v = 1;
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(clone)); } catch (e) { /* переполнение — работаем в памяти */ }
+  delete clone.bg;
+  var ok = true;
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(clone)); } catch (e) { ok = false; }
+  if (state.bg !== savedBg) {
+    try {
+      if (state.bg) localStorage.setItem(BG_KEY, state.bg);
+      else localStorage.removeItem(BG_KEY);
+      savedBg = state.bg;
+    } catch (e) { ok = false; }
+  }
+  lastSaveOk = ok;
+  if (!ok && !saveWarned) {
+    saveWarned = true;
+    var w = $('#save-warn');
+    if (w) w.hidden = false;
+  }
+  return ok;
 }
+
 function loadStoredState() {
   try {
     var raw = localStorage.getItem(STORE_KEY);
     if (!raw) return false;
-    applyImported(payloadToState(JSON.parse(raw)));
+    var st = payloadToState(JSON.parse(raw));
+    if (st.bg) {
+      /* старый формат: фон лежал внутри основного JSON — при следующем сохранении перенесём в BG_KEY */
+      savedBg = undefined;
+    } else {
+      var b = null;
+      try { b = localStorage.getItem(BG_KEY); } catch (e1) { b = null; }
+      if (b && b.indexOf('data:image/') === 0) st.bg = b;
+      savedBg = st.bg || null;
+    }
+    applyImported(st, true);
     return true;
-  } catch (e) { return false; }
+  } catch (e) {
+    /* не смогли прочитать — сохраним сырую строку, прежде чем первый saveState её затрёт */
+    try { var bad = localStorage.getItem(STORE_KEY); if (bad) localStorage.setItem(STORE_KEY + '-broken', bad); } catch (e2) { /* no-op */ }
+    return false;
+  }
+}
+
+/* ═══════════════ слепки (файлы данных) ═══════════════ */
+
+var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+var FS = isNative ? window.Capacitor.Plugins.Filesystem : null;
+var SNAP_DIR = 'График расходов/Слепки';
+var SNAP_KEY = 'neon-budget-snap';
+var SNAP_KEEP = 30;   // сколько слепков храним: 31-й вытесняет самый старый
+var snapState = { hash: 0 };
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function dateStr(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+
+function hashStr(s) {
+  var h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return h;
+}
+
+function loadSnapState() {
+  try {
+    var p = JSON.parse(localStorage.getItem(SNAP_KEY));
+    if (p && typeof p.hash === 'number') snapState = p;
+  } catch (e) { /* нет учётки — начнём с нуля */ }
+}
+function saveSnapState() {
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify(snapState)); } catch (e) { /* no-op */ }
+}
+
+function snapName(date) { return 'слепок-' + date + '.json'; }
+
+function snapWrite(date, json) {
+  return FS.mkdir({ path: SNAP_DIR, directory: 'DOCUMENTS', recursive: true })
+    .catch(function () { /* папка уже есть */ })
+    .then(function () {
+      return FS.writeFile({ path: SNAP_DIR + '/' + snapName(date), directory: 'DOCUMENTS', data: json, encoding: 'UTF8' });
+    });
+}
+
+/* ротация: держим 30 самых свежих, старейшие удаляем */
+function snapRotate() {
+  return FS.readdir({ path: SNAP_DIR, directory: 'DOCUMENTS' }).then(function (res) {
+    var names = res.files.map(function (f) { return f.name; })
+      .filter(function (n) { return /^слепок-\d{4}-\d{2}-\d{2}\.json$/.test(n); })
+      .sort();
+    var del = [];
+    for (var i = 0; i < names.length - SNAP_KEEP; i++) {
+      del.push(FS.deleteFile({ path: SNAP_DIR + '/' + names[i], directory: 'DOCUMENTS' }));
+    }
+    return Promise.all(del);
+  }, function () { /* папки нет — нечего вращать */ });
+}
+
+/* автослепок: раз в день при изменениях; данные не менялись — не делаем */
+function snapHash(payload) {
+  var c = {};
+  for (var k in payload) c[k] = payload[k];
+  delete c.d;
+  return hashStr(JSON.stringify(c));
+}
+
+function checkAutoSnap() {
+  if (!FS) return;
+  var payload = buildSnapPayload();
+  var json = JSON.stringify(payload);
+  var h = snapHash(payload);
+  if (h === snapState.hash) return;
+  snapWrite(dateStr(new Date()), json)
+    .then(function () { return snapRotate(); })
+    .then(function () {
+      snapState = { hash: h };
+      saveSnapState();
+      refreshSnapInfo();
+    })
+    .catch(function () { /* не записалось — повторим при следующем изменении */ });
+}
+
+var snapTimer = 0;
+function scheduleAutoSnap() {
+  if (!FS) return;
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(checkAutoSnap, 5000);
+}
+
+function fmtBytes(b) {
+  if (!isFinite(b) || b <= 0) return '0 КБ';
+  if (b < 1024) return b + ' Б';
+  if (b < 1048576) return (b / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' КБ';
+  return (b / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' МБ';
+}
+
+/* вес слепков и список файлов в настройках */
+function refreshSnapInfo() {
+  if (!FS) return;
+  FS.readdir({ path: SNAP_DIR, directory: 'DOCUMENTS' }).then(function (res) {
+    var files = res.files.filter(function (f) { return /^слепок-\d{4}-\d{2}-\d{2}\.json$/.test(f.name); });
+    files.sort(function (a, b) { return a.name < b.name ? 1 : -1; });
+    $('#snap-weight').textContent = 'Вес слепков: ' +
+      fmtBytes(files.reduce(function (s, f) { return s + (f.size || 0); }, 0)) +
+      ' · ' + files.length + ' шт.';
+    var list = $('#snap-list');
+    list.innerHTML = '';
+    files.forEach(function (f) {
+      var row = el('div', 'snap-row');
+
+      var open = el('button', 'snap-open');
+      open.type = 'button';
+      open.title = 'Открыть слепок';
+      open.appendChild(el('span', 'snap-row-date', f.name.slice(7, 17)));
+      open.appendChild(el('span', 'snap-row-size', fmtBytes(f.size || 0)));
+      open.addEventListener('click', function () {
+        FS.readFile({ path: SNAP_DIR + '/' + f.name, directory: 'DOCUMENTS', encoding: 'UTF8' })
+          .then(function (r) { previewSnap(r.data, f.name); })
+          .catch(function () { showSnapMsg('Не удалось прочитать слепок', true); });
+      });
+
+      var share = el('button', 'snap-share', '↗');
+      share.type = 'button';
+      share.title = 'Передать файл (Telegram, Bluetooth и др.)';
+      share.addEventListener('click', function () { shareSnapFile(f.name); });
+
+      row.appendChild(open);
+      row.appendChild(share);
+      list.appendChild(row);
+    });
+  }, function () { /* папки ещё нет */ });
+}
+
+/* системное «Поделиться» файлом слепка: Telegram, Bluetooth, почта и т.д.
+   navigator.share требует свежего клика — File создаём заранее и зовём синхронно */
+var snapFiles = {};   /* имя файла → File, созданный в этой сессии */
+
+function showShareError(e) {
+  if (e && e.name === 'AbortError') return;
+  if (e && e.name === 'NotAllowedError') {
+    showSnapMsg('Система не открыла меню «Поделиться» — попробуйте ещё раз или отправьте файл из проводника: Documents/' + SNAP_DIR, true);
+  } else {
+    showSnapMsg('Не удалось поделиться файлом', true);
+  }
+}
+
+function shareOneFile(file) {
+  if (!(navigator.canShare && navigator.canShare({ files: [file] }))) {
+    showSnapMsg('Меню «Поделиться» недоступно на этом устройстве — отправьте файл из проводника: Documents/' + SNAP_DIR, true);
+    return;
+  }
+  try {
+    navigator.share({ files: [file], title: 'Слепок бюджета' }).catch(showShareError);
+  } catch (e) { showShareError(e); }
+}
+
+function shareSnapFile(name) {
+  if (snapFiles[name]) { shareOneFile(snapFiles[name]); return; }   /* синхронно из клика */
+  FS.readFile({ path: SNAP_DIR + '/' + name, directory: 'DOCUMENTS' })
+    .then(function (r) {
+      var bin = atob(r.data);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var file = new File([bytes], name, { type: 'application/json' });
+      snapFiles[name] = file;
+      shareOneFile(file);
+    })
+    .catch(function () { showSnapMsg('Не удалось прочитать слепок', true); });
 }
 
 /* ═══════════════ движок донатов ═══════════════ */
@@ -384,9 +589,6 @@ function newDonutSvg() {
 /* ═══════════════ экран «Круг» ═══════════════ */
 
 function renderChart() {
-  document.documentElement.style.setProperty('--green', state.colors.green);
-  document.documentElement.style.setProperty('--red', state.colors.red);
-
   var bud = state.budget;
   var total = totalSpent();
   var main;
@@ -477,6 +679,7 @@ function renderMinis() {
       }
     } else {
       m.rem.textContent = '';
+      m.rem.className = 'mini-rem';
     }
   });
 
@@ -617,10 +820,15 @@ function renderRows() {
   }
 
   var tree = $('#cat-tree');
+  var focusCat = (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.catId) || null;
   tree.innerHTML = '';
   state.categories.forEach(function (cat) {
     tree.appendChild(buildCatCard(cat));
   });
+  if (focusCat) {
+    var fi = tree.querySelector('input.num-input[data-cat-id="' + focusCat + '"]');
+    if (fi) fi.focus();
+  }
   if (!state.categories.length) {
     tree.appendChild(el('div', 'card exp-empty2', 'Категорий пока нет — добавьте первую'));
   }
@@ -685,8 +893,11 @@ function buildCatCard(cat) {
   inp.inputMode = 'decimal';
   inp.placeholder = 'без лимита';
   inp.value = lim > 0 ? lim : '';
+  inp.dataset.catId = cat.id;
   inp.addEventListener('change', function () {
-    cat.limit = parseNum(this.value);
+    var v = readMoney(inp);
+    if (v !== v) { inp.value = cat.limit > 0 ? cat.limit : ''; shake(inp); return; }
+    cat.limit = v;
     renderAll();
   });
   wrap.appendChild(inp);
@@ -930,19 +1141,35 @@ function yearOfKey(key) { return key.split('-')[0]; }
 
 function yearSnaps() {
   var year = yearOfKey(state.cycleKey);
-  var snaps = state.months.filter(function (m) { return yearOfKey(m.key) === year; })
+  var snaps = state.months.filter(function (m) { return m.key !== state.cycleKey && yearOfKey(m.key) === year; })
     .map(function (m) { return { key: m.key, budget: m.budget, income: m.income }; });
   snaps.push({ key: state.cycleKey, budget: state.budget, income: state.income });
   snaps.sort(function (a, b) { return keyNum(b.key) - keyNum(a.key); });
   return snaps;
 }
 
+/* итог закрытых месяцев одного года (перерасход — в минус) */
+function yearSavedFor(year) {
+  return state.months.reduce(function (s, m) {
+    return yearOfKey(m.key) === year ? s + monthSaved(m) : s;
+  }, 0);
+}
+
+/* заголовок-разделитель года в сводке */
+function yearHeader(y, saved) {
+  var head = el('div', 'sum-year');
+  head.appendChild(el('span', 'sum-year-name', y));
+  head.appendChild(el('span', saved >= 0 ? 'ok' : 'bad',
+    saved >= 0 ? 'сохранили ' + fmt(saved) : '−' + fmt(-saved)));
+  return head;
+}
+
 function renderSummary() {
-  var snaps = yearSnaps();
-  var yearSaved = snaps.reduce(function (s, m) { return s + monthSaved(m); }, 0);
+  var year = yearOfKey(state.cycleKey);
+  var yearSaved = yearSnaps().reduce(function (s, m) { return s + monthSaved(m); }, 0);
   var total = $('#sum-total');
   total.innerHTML = '';
-  total.appendChild(document.createTextNode('Сохранили за ' + yearOfKey(state.cycleKey) + ' год: '));
+  total.appendChild(document.createTextNode('Сохранили за ' + year + ' год: '));
   if (yearSaved >= 0) {
     total.appendChild(el('span', 'ok', fmt(yearSaved)));
   } else {
@@ -952,9 +1179,19 @@ function renderSummary() {
   $('#btn-month-prev').disabled = prevMonthKey() === null;
   $('#sum-nav-month').textContent = monthTitle(state.cycleKey);
 
+  /* вся история по годам сверху вниз: текущий год первым, старые не пропадают */
   var list = $('#sum-months');
   list.innerHTML = '';
-  snaps.forEach(function (m) {
+  var entries = [{ key: state.cycleKey, budget: state.budget, income: state.income }]
+    .concat(state.months.filter(function (m) { return m.key !== state.cycleKey; }))
+    .sort(function (a, b) { return keyNum(b.key) - keyNum(a.key); });
+  var lastYear = null;
+  entries.forEach(function (m) {
+    var y = yearOfKey(m.key);
+    if (y !== lastYear) {
+      lastYear = y;
+      list.appendChild(yearHeader(y, y === year ? yearSaved : yearSavedFor(y)));
+    }
     list.appendChild(buildMonthCard(m, m.key === state.cycleKey));
   });
 }
@@ -1153,22 +1390,28 @@ function renderSettings() {
     list.appendChild(group);
   });
 
-  /* код профиля считается только при открытом экране настроек */
-  if (document.body.dataset.screen === 'settings') {
-    $('#share-code').value = encodeProfile();
-  }
+  /* слепки: в нативе папка в проводнике, в браузере — скачивание файлом */
+  $('#snap-path').textContent = isNative
+    ? 'Папка на телефоне: Documents/' + SNAP_DIR + ' (слепок пишется раз в день при изменениях)'
+    : 'В браузере автослепков нет: «Сделать слепок» скачивает файл, «Импортировать» — выбирает файл.';
+  $('#snap-weight').textContent = '';
+  if (isNative) refreshSnapInfo();
 }
 
-/* ═══════════════ профиль: код / импорт ═══════════════ */
+/* ═══════════════ данные: парсинг / импорт ═══════════════ */
 
-/* формат v2: только суть, короткие ключи и массивы;
-   ключи месяцев не повторяются — траты ссылаются на них индексом */
-function encodeProfile() {
+/* тело слепка: формат v2 — только суть, короткие ключи и массивы;
+   цвета, фон и имя профиля не входят, ключи месяцев не повторяются —
+   траты ссылаются на них индексом */
+function buildSnapPayload() {
   var keys = state.months.map(function (m) { return m.key; });
   if (keys.indexOf(state.cycleKey) < 0) keys.push(state.cycleKey);
-  var payload = {
+  state.expenses.forEach(function (e) {
+    if (typeof e.cycle === 'string' && /^\d{4}-\d{1,2}$/.test(e.cycle) && keys.indexOf(e.cycle) < 0) keys.push(e.cycle);
+  });
+  return {
     v: 2,
-    n: state.profileName,
+    d: dateStr(new Date()),
     i: state.income,
     b: state.budget,
     c: state.cycleKey,
@@ -1181,9 +1424,6 @@ function encodeProfile() {
     }),
     y: keys
   };
-  var json = JSON.stringify(payload);
-  var b64 = btoa(unescape(encodeURIComponent(json)));
-  return 'NEON2 ' + b64;
 }
 
 /* v2 → общий вид v1; валидацию полей делает payloadToState */
@@ -1217,7 +1457,9 @@ function v2ToV1(p) {
   });
   (Array.isArray(p.e) ? p.e : []).forEach(function (a) {
     if (!Array.isArray(a)) return;
-    st.expenses.push({ id: a[0], catId: a[1], subId: a[2], amount: a[3], cycle: keys[a[4]] });
+    var idx = a[4];
+    if (typeof idx !== 'number' || idx % 1 !== 0 || idx < 0 || idx >= keys.length) return;
+    st.expenses.push({ id: a[0], catId: a[1], subId: a[2], amount: a[3], cycle: keys[idx] });
   });
   return st;
 }
@@ -1227,7 +1469,8 @@ function payloadToState(p) {
   if (!p || p.v !== 1 || !Array.isArray(p.categories)) throw new Error('код повреждён');
 
   var st = {
-    profileName: (typeof p.name === 'string' && p.name.trim()) ? p.name.trim().slice(0, 40) : 'Импорт',
+    profileName: (typeof p.name === 'string' && p.name.trim()) ? p.name.trim().slice(0, 40)
+      : ((typeof p.profileName === 'string' && p.profileName.trim()) ? p.profileName.trim().slice(0, 40) : 'Импорт'),
     income: (isFinite(+p.income) && +p.income > 0) ? +p.income : 0,
     budget: (isFinite(+p.budget) && +p.budget > 0) ? +p.budget : 0,
     cycleKey: (typeof p.cycleKey === 'string' && /^\d{4}-\d{1,2}$/.test(p.cycleKey)) ? p.cycleKey : null,
@@ -1283,18 +1526,101 @@ function payloadToState(p) {
   });
   if (!st.cycleKey) st.cycleKey = cycleKeyFor(new Date());
   st.expenses.forEach(function (e) { if (!e.cycle) e.cycle = st.cycleKey; });
+  st.months = st.months.filter(function (m, i, arr) {
+    return m.key !== st.cycleKey && !arr.some(function (x, j) { return j < i && x.key === m.key; });
+  });
 
   return st;
 }
 
-function decodeProfile(code) {
-  code = (code || '').trim();
-  if (code.indexOf('NEON1 ') !== 0 && code.indexOf('NEON2 ') !== 0) throw new Error('это не код профиля');
-  var json = decodeURIComponent(escape(atob(code.slice(6).replace(/\s+/g, ''))));
-  return payloadToState(JSON.parse(json));
+/* слепок → состояние: данные из файла, личные настройки устройства не трогаем */
+function parseSnap(text) {
+  var p = JSON.parse(text);
+  if (!p || p.v !== 2 || !Array.isArray(p.k)) throw new Error('это не слепок приложения');
+  var st = payloadToState(p);
+  st.profileName = state.profileName;
+  st.colors = state.colors;
+  st.ui = state.ui;
+  st.bg = state.bg;
+  st.snapDate = (typeof p.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.d)) ? p.d : '';
+  return st;
 }
 
-function applyImported(st) {
+function showSnapMsg(text, bad) {
+  var msg = $('#import-msg');
+  msg.textContent = text;
+  msg.className = 'import-msg ' + (bad ? 'bad' : 'ok');
+}
+
+function previewSnap(text, name) {
+  var preview = $('#import-preview');
+  var applyBtn = $('#btn-import-apply');
+  var st;
+  try {
+    st = parseSnap(text);
+  } catch (e) {
+    pendingImport = null;
+    preview.hidden = true;
+    applyBtn.hidden = true;
+    showSnapMsg('Ошибка: ' + e.message, true);
+    return;
+  }
+
+  pendingImport = st;
+  var snapSpent = st.expenses.reduce(function (s, e) { return s + e.amount; }, 0);
+  var snapSubs = st.categories.reduce(function (s, c) { return s + c.subitems.length; }, 0);
+  var curSpent = state.expenses.reduce(function (s, e) { return s + e.amount; }, 0);
+  var curSubs = state.categories.reduce(function (s, c) { return s + c.subitems.length; }, 0);
+
+  preview.innerHTML = '';
+  function line(label, value) {
+    var d = el('div');
+    d.appendChild(document.createTextNode(label + ' '));
+    d.appendChild(el('b', null, value));
+    preview.appendChild(d);
+  }
+  /* разница «сейчас → в слепке»; совпадает — просто значение */
+  function diffLine(label, cur, snap, show) {
+    var d = el('div');
+    d.appendChild(document.createTextNode(label + ' '));
+    if (cur === snap) {
+      d.appendChild(el('b', null, show(cur)));
+    } else {
+      d.appendChild(document.createTextNode(show(cur) + ' → '));
+      d.appendChild(el('b', null, show(snap)));
+    }
+    preview.appendChild(d);
+  }
+
+  line('Слепок:', st.snapDate || name);
+  diffLine('Доход:', state.income, st.income, fmt);
+  diffLine('Бюджет:', state.budget, st.budget, fmt);
+  diffLine('Категорий:', state.categories.length, st.categories.length, String);
+  diffLine('Подпунктов:', curSubs, snapSubs, String);
+  diffLine('Месяцев истории:', state.months.length, st.months.length, String);
+  var expD = el('div');
+  expD.appendChild(document.createTextNode('Трат: ' + state.expenses.length + ' на ' + fmt(curSpent)));
+  if (st.expenses.length !== state.expenses.length || Math.abs(snapSpent - curSpent) > 0.005) {
+    expD.appendChild(document.createTextNode(' → '));
+    expD.appendChild(el('b', null, st.expenses.length + ' на ' + fmt(snapSpent)));
+  }
+  preview.appendChild(expD);
+
+  /* что появится и что исчезнет при замене */
+  var curNames = {}, snapNames = {};
+  state.categories.forEach(function (c) { curNames[c.name] = true; });
+  st.categories.forEach(function (c) { snapNames[c.name] = true; });
+  var added = st.categories.filter(function (c) { return !curNames[c.name]; }).map(function (c) { return c.name; });
+  var removed = state.categories.filter(function (c) { return !snapNames[c.name]; }).map(function (c) { return c.name; });
+  if (added.length) preview.appendChild(el('div', 'diff-add', 'Появятся: ' + added.join(', ')));
+  if (removed.length) preview.appendChild(el('div', 'diff-del', 'Исчезнут: ' + removed.join(', ')));
+
+  preview.hidden = false;
+  applyBtn.hidden = false;
+  showSnapMsg('Заменить данные этим слепком?', false);
+}
+
+function applyImported(st, silent) {
   var mx = 0;
   st.categories.forEach(function (c) {
     mx = Math.max(mx, c.id);
@@ -1311,28 +1637,7 @@ function applyImported(st) {
   $('#mini-grid').innerHTML = '';
   miniMap = {};
 
-  renderAll();
-}
-
-function copyText(t, btn) {
-  function done() {
-    if (!btn) return;
-    var old = btn.textContent;
-    btn.textContent = 'Скопировано ✓';
-    setTimeout(function () { btn.textContent = old; }, 1500);
-  }
-  function fallback() {
-    var ta = $('#share-code');
-    ta.focus();
-    ta.select();
-    try { document.execCommand('copy'); } catch (e) { /* no-op */ }
-    done();
-  }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(t).then(done, fallback);
-  } else {
-    fallback();
-  }
+  if (!silent) renderAll();
 }
 
 /* ═══════════════ модалки ═══════════════ */
@@ -1719,9 +2024,12 @@ function goScreen(name) {
 function renderAll() {
   rebuildSpentIdx();
   applyUiColors();
+  document.documentElement.style.setProperty('--green', state.colors.green);
+  document.documentElement.style.setProperty('--red', state.colors.red);
   applyBg();
   renderScreen(document.body.dataset.screen);
   saveState();
+  scheduleAutoSnap();
 }
 
 $$('.tab-btn').forEach(function (b) {
@@ -1733,12 +2041,16 @@ $('#tab-add').addEventListener('click', function () { expenseModal(null); });
 $('.sum-total-card').addEventListener('click', yearModal);
 
 $('#income-input').addEventListener('change', function () {
-  state.income = parseNum(this.value);
+  var v = readMoney(this);
+  if (v !== v) { this.value = state.income > 0 ? state.income : ''; shake(this); return; }
+  state.income = v;
   renderAll();
 });
 
 $('#budget-input').addEventListener('change', function () {
-  state.budget = parseNum(this.value);
+  var v = readMoney(this);
+  if (v !== v) { this.value = state.budget > 0 ? state.budget : ''; shake(this); return; }
+  state.budget = v;
   renderAll();
 });
 
@@ -1759,8 +2071,10 @@ $('#bg-file').addEventListener('change', function () {
   this.value = '';
   if (!f || f.type.indexOf('image/') !== 0) return;
   fileToBg(f, function (dataUrl) {
+    var prev = state.bg;
     state.bg = dataUrl;
     renderAll();
+    if (!lastSaveOk) { state.bg = prev; renderAll(); }
   });
 });
 $('#btn-bg-reset').addEventListener('click', function () {
@@ -1793,65 +2107,67 @@ $('#color-red').addEventListener('click', function () {
   });
 });
 
-$('#btn-copy').addEventListener('click', function () {
-  copyText($('#share-code').value, this);
+$('#btn-snap-now').addEventListener('click', function () {
+  var payload = buildSnapPayload();
+  var json = JSON.stringify(payload);
+  var date = dateStr(new Date());
+  var name = snapName(date);
+  if (FS) {
+    /* File создаётся в момент клика: navigator.share зовётся синхронно, пока жест «свежий» */
+    var file = new File([json], name, { type: 'application/json' });
+    snapFiles[name] = file;
+    var shareP = null;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { shareP = navigator.share({ files: [file], title: 'Слепок бюджета' }); }
+      catch (e) { shareP = Promise.reject(e); }
+      shareP.catch(function () { /* ошибку покажем после сообщения о записи */ });
+    }
+    snapWrite(date, json)
+      .then(function () {
+        snapState = { hash: snapHash(payload) };
+        saveSnapState();
+        return snapRotate();
+      })
+      .then(function () { refreshSnapInfo(); })
+      .then(function () {
+        showSnapMsg('Слепок записан в папку на телефоне', false);
+        if (!shareP) {
+          showSnapMsg('Меню «Поделиться» недоступно на этом устройстве — отправьте файл из проводника: Documents/' + SNAP_DIR, true);
+        } else {
+          return shareP.then(null, showShareError);
+        }
+      }, function () { showSnapMsg('Не удалось записать слепок', true); });
+  } else {
+    var blob = new Blob([json], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    showSnapMsg('Слепок скачан файлом', false);
+  }
 });
 
-$('#btn-import-preview').addEventListener('click', function () {
-  var msg = $('#import-msg');
-  var preview = $('#import-preview');
-  var applyBtn = $('#btn-import-apply');
-  pendingImport = null;
-  preview.hidden = true;
-  applyBtn.hidden = true;
-  msg.textContent = '';
-  msg.className = 'import-msg';
-
-  try {
-    var st = decodeProfile($('#import-code').value);
-  } catch (e) {
-    msg.textContent = 'Ошибка: ' + e.message;
-    msg.classList.add('bad');
-    shake($('#import-code'));
-    return;
-  }
-
-  pendingImport = st;
-  var spent = st.expenses.reduce(function (s, e) { return s + e.amount; }, 0);
-  var subCount = st.categories.reduce(function (s, c) { return s + c.subitems.length; }, 0);
-
-  preview.innerHTML = '';
-  function line(label, value) {
-    var d = el('div');
-    d.appendChild(document.createTextNode(label + ' '));
-    d.appendChild(el('b', null, value));
-    preview.appendChild(d);
-  }
-  line('Профиль:', st.profileName);
-  line('Доход:', st.income > 0 ? fmt(st.income) : 'не задан');
-  line('Бюджет:', st.budget > 0 ? fmt(st.budget) : 'не задан');
-  line('Категорий:', String(st.categories.length));
-  line('Подпунктов:', String(subCount));
-  line('Месяцев истории:', String(st.months.length));
-  line('Трат:', String(st.expenses.length) + ' на ' + fmt(spent));
-  preview.hidden = false;
-  applyBtn.hidden = false;
-  msg.textContent = 'Код распознан. Заменить текущие данные?';
-  msg.classList.add('ok');
+$('#btn-snap-import').addEventListener('click', function () { $('#snap-file').click(); });
+$('#snap-file').addEventListener('change', function () {
+  var f = this.files && this.files[0];
+  this.value = '';
+  if (!f) return;
+  var fr = new FileReader();
+  fr.onload = function () { previewSnap(fr.result, f.name); };
+  fr.onerror = function () { showSnapMsg('Не удалось прочитать файл', true); };
+  fr.readAsText(f);
 });
 
 $('#btn-import-apply').addEventListener('click', function () {
   if (!pendingImport) return;
-  var name = pendingImport.profileName;
   applyImported(pendingImport);
-  var msg = $('#import-msg');
-  msg.textContent = 'Профиль «' + name + '» загружен ✓';
-  msg.className = 'import-msg ok';
-  $('#import-code').value = '';
+  showSnapMsg('Данные заменены из слепка ✓', false);
   $('#import-preview').hidden = true;
   $('#btn-import-apply').hidden = true;
 });
 
+loadSnapState();
 loadStoredState();
 if (!state.cycleKey) state.cycleKey = cycleKeyFor(new Date());
 renderAll();
